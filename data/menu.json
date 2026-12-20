@@ -1,0 +1,17 @@
+[
+  ["Cà phê", "Cà phê sữa đá", 25000, "Cà phê phin đậm vị, sữa đặc và đá viên."],
+  ["Cà phê", "Bạc xỉu", 28000, "Sữa tươi, sữa đặc và một lớp cà phê phin thơm nhẹ."],
+  ["Cà phê", "Cà phê muối", 32000, "Cà phê đậm, phủ kem sữa mằn mặn."],
+  ["Trà sữa", "Trà sữa truyền thống", 30000, "Hồng trà ủ đậm kết hợp sữa béo dịu."],
+  ["Trà sữa", "Trà sữa ô long", 32000, "Ô long rang nhẹ, thơm hương trà và sữa."],
+  ["Trà sữa", "Trà sữa khoai môn", 35000, "Khoai môn bùi dịu hòa cùng trà và sữa."],
+  ["Trà trái cây", "Trà đào cam sả", 35000, "Trà đen, đào lát, cam tươi và sả."],
+  ["Trà trái cây", "Trà vải", 32000, "Trà lài thanh nhẹ kèm quả vải."],
+  ["Trà trái cây", "Trà chanh dây", 30000, "Lục trà và chanh dây với vị chua ngọt."],
+  ["Matcha", "Matcha latte", 38000, "Bột trà xanh đánh mịn với sữa tươi."],
+  ["Matcha", "Matcha dâu", 42000, "Dâu nghiền, sữa tươi và lớp matcha dịu đắng."],
+  ["Matcha", "Matcha dừa", 40000, "Trà xanh và nước cốt dừa thơm béo."],
+  ["Nước ép", "Nước ép cam", 28000, "Cam tươi vắt, vị chua ngọt tự nhiên."],
+  ["Nước ép", "Nước ép dưa hấu", 25000, "Dưa hấu đỏ ép tươi, vị ngọt thanh."],
+  ["Nước ép", "Nước ép thơm", 27000, "Thơm chín ép tươi, chua nhẹ và thơm mát."]
+]
