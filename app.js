@@ -12,7 +12,9 @@ const multer = require("multer");
 const Image = require("./models/Image");
 const gallery = require("./gallery");
 const Reservation = require("./models/Reservation");
+const Room = require("./models/Room");
 const { options, lineFor } = require("./drinks");
+const { roomPackages, roomFeeFor } = require("./roomPackages");
 const app = express();
 app.disable("x-powered-by");
 app.use(cors());
@@ -27,6 +29,21 @@ const text = (value, max) =>
 const id = (value) =>
   typeof value === "string" && mongoose.isValidObjectId(value);
 app.get("/api/options", (req, res) => res.json(options));
+app.get("/api/reservations/options", (req, res) => res.json({ roomPackages }));
+app.get("/api/rooms", auth, wrap(async (req, res) => res.json(await Room.find().sort({ number: 1 }))));
+app.post("/api/rooms", auth, admin, wrap(async (req, res) => {
+  const { number, type, name, image } = req.body || {};
+  if (!Number.isInteger(number) || number < 1 || number > 9999 || !["single", "group"].includes(type) || !text(name, 100) || !gallery({ image }) || !image) return bad(res, "Thông tin phòng hoặc ảnh không hợp lệ.");
+  try { res.status(201).json(await Room.create({ number, type, name, image })); }
+  catch (error) { if (error.code === 11000) return res.status(409).json({ message: "Số phòng đã tồn tại." }); throw error; }
+}));
+app.patch("/api/rooms/:id", auth, admin, wrap(async (req, res) => {
+  const { name, image } = req.body || {};
+  if (!id(req.params.id) || !text(name, 100) || !image || !gallery({ image })) return bad(res, "Thông tin phòng hoặc ảnh không hợp lệ.");
+  const room = await Room.findByIdAndUpdate(req.params.id, { name, image }, { returnDocument: "after", runValidators: true });
+  if (!room) return res.status(404).json({ message: "Không tìm thấy phòng." });
+  res.json(room);
+}));
 app.get("/api/health", wrap(async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).json({ status: "offline" });
   await mongoose.connection.db.command({ ping: 1 });
@@ -52,19 +69,41 @@ app.get("/api/reservations", auth, wrap(async (req, res) => {
   res.json(await Reservation.find(filter).sort({ time: -1 }));
 }));
 app.post("/api/reservations", auth, wrap(async (req, res) => {
-  const { name, phone, guests, time } = req.body || {};
+  const { name, phone, roomType, roomNumber, durationHours, time, items = [] } = req.body || {};
+  const roomGuests = { single: 1, double: 2, group: 6 };
+  const selectedGuests = roomGuests[roomType];
   const date = typeof time === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time) ? new Date(time) : new Date(NaN);
-  if (!text(name, 100) || !text(phone, 20) || !/^[+\d\s().-]{8,20}$/.test(phone) || !Number.isInteger(guests) || guests < 1 || guests > 6 || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now() || date.getUTCSeconds() !== 0 || date.getUTCMilliseconds() !== 0)
-    return bad(res, "Kiểm tra tên, số điện thoại, số khách từ 1 đến 6 và chọn giờ trong tương lai.");
+  const hours = Number(durationHours);
+  const room = Number(roomNumber);
+  const validRoom = Number.isInteger(room) && room >= 1 && room <= 9999 && ["single", "group"].includes(roomType);
+  const end = new Date(date.getTime() + hours * 3600000);
+  if (!text(name, 100) || !text(phone, 20) || !/^[+\d\s().-]{8,20}$/.test(phone) || !Object.hasOwn(roomGuests, roomType) || !validRoom || ![6, 12].includes(hours) || !Number.isInteger(selectedGuests) || selectedGuests < 1 || selectedGuests > 6 || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now() || date.getUTCSeconds() !== 0 || date.getUTCMilliseconds() !== 0)
+    return bad(res, "Kiểm tra tên, số điện thoại, loại phòng, số phòng, gói giờ và thời gian đến.");
+  if (!Array.isArray(items) || items.length > 50) return bad(res, "Danh sách đồ uống không hợp lệ.");
+  if (items.some(i => !i || !id(i.product) || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 100)) return bad(res, "Đồ uống hoặc số lượng không hợp lệ.");
+  if (!(await Room.exists({ number: room, type: roomType }))) return bad(res, "Phòng không tồn tại hoặc không thuộc loại phòng đã chọn.");
   try {
-    res.status(201).json(await Reservation.reserve({ user: req.user._id, name, phone, guests, time: date }));
+    const ids = [...new Set(items.map(i => i?.product?.toLowerCase()).filter(Boolean))];
+    const products = await Product.find({ _id: { $in: ids }, available: true });
+    if (products.length !== ids.length) return bad(res, "Có đồ uống không tồn tại hoặc đã ngừng bán.");
+    const byId = new Map(products.map(p => [p.id, p]));
+    const drinkItems = items.map(i => lineFor(byId.get(i.product.toLowerCase()), i));
+    if (drinkItems.includes(null)) return bad(res, "Tùy chọn đồ uống không hợp lệ.");
+    const keys = drinkItems.map(i => JSON.stringify([String(i.product), i.size, i.sugar, i.ice, i.topping]));
+    if (new Set(keys).size !== keys.length) return bad(res, "Vui lòng gộp các ly có cùng tùy chọn.");
+    if (drinkItems.some((i, k) => items[k].expectedPrice !== undefined && items[k].expectedPrice !== i.price)) return res.status(409).json({ message: "Giá đã thay đổi. Hãy chọn lại đồ uống." });
+    const drinkTotal = drinkItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const roomFee = roomFeeFor(roomType, hours);
+    if (!Number.isSafeInteger(roomFee + drinkTotal)) return bad(res, "Tổng tiền không hợp lệ.");
+    res.status(201).json(await Reservation.reserve({ user: req.user._id, name, phone, roomType, roomNumber: room, durationHours: hours, endTime: end, roomFee, drinkItems, drinkTotal, total: roomFee + drinkTotal, guests: selectedGuests, time: date }));
   } catch (error) {
+    if (["ROOM_CONFLICT", "LEGACY_RESERVATION"].includes(error.code)) return res.status(409).json({ message: error.message });
     if (error.code === 11000) return res.status(409).json({ message: "Khung giờ này đã có khách đặt. Vui lòng chọn giờ khác." });
     throw error;
   }
 }));
 app.patch("/api/reservations/:id/status", auth, admin, wrap(async (req, res) => {
-  if (!id(req.params.id) || !["arrived", "completed", "cancelled"].includes(req.body?.status)) return bad(res, "Trạng thái hoặc mã đặt bàn không hợp lệ.");
+  if (!id(req.params.id) || !["arrived", "completed", "cancelled"].includes(req.body?.status)) return bad(res, "Trạng thái hoặc mã đặt phòng không hợp lệ.");
   const previous = req.body.status === "completed" ? "arrived" : "booked";
   const reservation = await Reservation.findOneAndUpdate({ _id: req.params.id, status: previous }, { status: req.body.status }, { returnDocument: "after", runValidators: true });
   if (!reservation) return res.status(409).json({ message: "Không tìm thấy lượt đặt hoặc trạng thái đã thay đổi." });
@@ -275,10 +314,10 @@ app.post(
   "/api/orders",
   auth,
   wrap(async (req, res) => {
-    const { recipient, phone, address, note = "", items } = req.body || {};
+    const { recipient, phone, address, fulfillment = "delivery", note = "", items } = req.body || {};
     if (!text(recipient, 100)) return bad(res, "Vui lòng nhập tên người nhận (tối đa 100 ký tự).");
     if (!text(phone, 20) || !/^[+\d\s().-]{8,20}$/.test(phone)) return bad(res, "Số điện thoại không hợp lệ (8–20 ký tự).");
-    if (!text(address, 300)) return bad(res, "Vui lòng nhập địa chỉ giao hàng (tối đa 300 ký tự).");
+    if (fulfillment !== "delivery" || !text(address, 300)) return bad(res, "Vui lòng nhập địa chỉ giao hàng (tối đa 300 ký tự).");
     if (typeof note !== "string" || note.length > 500) return bad(res, "Ghi chú không được vượt quá 500 ký tự.");
     if (!Array.isArray(items) || !items.length) return bad(res, "Giỏ hàng đang trống.");
     if (items.length > 50) return bad(res, "Đơn hàng có tối đa 50 đồ uống khác nhau.");
@@ -310,7 +349,7 @@ app.post(
           user: req.user._id,
           recipient,
           phone,
-          address,
+          address: address.trim(),
           fulfillment: "delivery",
           payment: "cash_on_delivery",
           note,
@@ -387,9 +426,14 @@ app.patch(
       )
     )
       return bad(res, "Trạng thái hoặc mã đơn không hợp lệ.");
-    const previous = { preparing: "pending", delivering: "preparing", completed: "delivering", cancelled: "pending" };
+    const transitions = {
+      preparing: { status: "pending" },
+      delivering: { status: "preparing", fulfillment: "delivery" },
+      completed: { $or: [{ status: "delivering", fulfillment: "delivery" }, { status: "preparing", fulfillment: "pickup" }] },
+      cancelled: { status: "pending" },
+    };
     const order = await Order.findOneAndUpdate(
-      { _id: req.params.id, status: previous[req.body.status] },
+      { _id: req.params.id, ...transitions[req.body.status] },
       { status: req.body.status, ...(req.body.status === "completed" ? { completedAt: new Date() } : {}) },
       { returnDocument: "after", runValidators: true },
     );

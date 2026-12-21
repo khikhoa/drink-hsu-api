@@ -14,11 +14,12 @@ module.exports = mongoose.model('Order', new mongoose.Schema({
   recipient: { type: String, required: true, trim: true, maxlength: 100 },
   phone: { type: String, required: true, trim: true, maxlength: 20 },
   address: { type: String, trim: true, maxlength: 300 },
+  arrivalTime: { type: Date },
   note: { type: String, default: '', maxlength: 500 },
   items: { type: [item], required: true },
   total: { type: Number, required: true },
   status: { type: String, enum: ['pending', 'preparing', 'delivering', 'completed', 'cancelled'], default: 'pending' },
   completedAt: { type: Date },
-  fulfillment: { type: String, default: 'delivery' },
-  payment: { type: String, default: 'cash_on_delivery' }
+  fulfillment: { type: String, enum: ['pickup', 'delivery'], default: 'pickup' },
+  payment: { type: String, default: 'cash_on_pickup' }
 }, { timestamps: true }));

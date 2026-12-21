@@ -8,7 +8,16 @@ async function start() {
     return;
   }
   await connect();
+  const Reservation = mongoose.model('Reservation');
+  await Reservation.createIndexes();
+  const indexes = await Reservation.collection.indexes().catch(error => {
+    if (error.codeName === 'NamespaceNotFound') return [];
+    throw error;
+  });
+  const oldTimeIndex = indexes.find(index => index.unique && Object.keys(index.key).length === 1 && index.key.time === 1);
+  if (oldTimeIndex) await Reservation.collection.dropIndex(oldTimeIndex.name);
   await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+  await require('./scripts/init-rooms')();
   await require('./scripts/init-online')();
   console.log('Đã kết nối MongoDB · ' + mongoose.connection.name);
   const port = Number(process.env.PORT || 3000);

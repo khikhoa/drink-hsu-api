@@ -6,14 +6,14 @@ const menu = require('../data/menu.json');
 
 async function seed() {
   await Promise.all([Category.init(), Product.init()]);
-  for (const [group, name, price, description] of menu) {
+  for (const [group, name, price, description, image = ''] of menu) {
     const category = await Category.findOneAndUpdate(
       { name: group }, { $setOnInsert: { name: group } },
       { returnDocument: "after", upsert: true, runValidators: true, timestamps: false }
     );
     const now = new Date();
     await Product.updateOne({ name, category: category._id },
-      { $setOnInsert: { name, category: category._id, price, description, available: true, image: '', createdAt: now, updatedAt: now } },
+      { $setOnInsert: { name, category: category._id, price, description, available: true, image, createdAt: now, updatedAt: now } },
       { upsert: true, runValidators: true, timestamps: false });
   }
   console.log('drink_hsu · ' + await Category.countDocuments() + ' danh mục · ' + await Product.countDocuments() + ' đồ uống');

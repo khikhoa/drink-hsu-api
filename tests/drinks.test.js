@@ -15,6 +15,7 @@ test('Từ chối tùy chọn ngoài menu', () => {
 });
 test('Danh mục và đồ uống mẫu không trùng tên', () => {
   const menu = require('../data/menu.json');
-  assert.equal(new Set(menu.map(row => row[0])).size,5);
-  assert.equal(new Set(menu.map(row => row[1])).size,15);
+  assert.equal(new Set(menu.map(row => row[0])).size,8);
+  assert.equal(new Set(menu.map(row => row[1])).size,55);
+  assert.equal(menu.slice(15).filter(row => /^https:\/\//.test(row[4])).length, 40);
 });

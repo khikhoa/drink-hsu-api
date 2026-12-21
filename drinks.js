@@ -3,6 +3,11 @@ const options = {
   sizes: { M: 0, L: 5000 },
   levels: [0, 30, 50, 70, 100],
   toppings: { 'Không thêm': 0, 'Trân châu đen': 5000, 'Thạch dừa': 5000, 'Kem cheese': 8000 },
+  toppingImages: {
+    'Trân châu đen': 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=160&q=80',
+    'Thạch dừa': 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=160&q=80',
+    'Kem cheese': 'https://images.unsplash.com/photo-1579954115545-a95591f28bfc?auto=format&fit=crop&w=160&q=80',
+  },
 };
 
 function lineFor(product, item) {
